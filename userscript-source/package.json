@@ -1,0 +1,9 @@
+{
+  "name": "openfront-bot-userscript",
+  "version": "0.6.3.7",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}
