@@ -1,21 +1,21 @@
 diff --git a/packages/engine-api/src/Schemas.ts b/packages/engine-api/src/Schemas.ts
-index 533274889..104a212e6 100644
+index 62e9cfe05..8513e1be5 100644
 --- a/packages/engine-api/src/Schemas.ts
 +++ b/packages/engine-api/src/Schemas.ts
-@@ -293,6 +293,8 @@ export const GameConfigSchema = z.object({
-   infiniteGold: z.boolean(),
-   infiniteTroops: z.boolean(),
-   instantBuild: z.boolean(),
-+  // Singleplayer only: the code bot (execution/bot) plays the human player.
-+  botAutoplay: z.boolean().optional(),
-   disableNavMesh: z.boolean().optional(),
-   disableAlliances: z.boolean().nullable().optional(),
-   disableClanTags: z.boolean().optional(),
+@@ -319,6 +319,8 @@ export const GameConfigSchema = z.compile(
+     infiniteGold: z.boolean(),
+     infiniteTroops: z.boolean(),
+     instantBuild: z.boolean(),
++    // Singleplayer only: the code bot (execution/bot) plays the human player.
++    botAutoplay: z.boolean().optional(),
+     disableNavMesh: z.boolean().optional(),
+     disableAlliances: z.boolean().nullable().optional(),
+     disableClanTags: z.boolean().optional(),
 diff --git a/packages/engine/src/GameRunner.ts b/packages/engine/src/GameRunner.ts
-index 12ed15a8d..baa5b4378 100644
+index adb668baf..9ab8ee32e 100644
 --- a/packages/engine/src/GameRunner.ts
 +++ b/packages/engine/src/GameRunner.ts
-@@ -7,6 +7,7 @@ import {
+@@ -15,6 +15,7 @@ import {
    HumanDisconnects,
    HumanStatsSnapshot,
    NameViewData,
@@ -23,19 +23,23 @@ index 12ed15a8d..baa5b4378 100644
    PlayerActions,
    PlayerBorderTiles,
    PlayerBuildableUnitType,
-@@ -29,6 +30,7 @@ import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
- import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
- import { simpleHash } from "@openfront/engine-lib/Util";
+@@ -44,6 +45,7 @@ import { simpleHash } from "@openfront/engine-lib/Util";
  import { EngineConfig } from "./configuration/EngineConfig";
+ import { applyEditorCommand } from "./editor/EditorCommands";
+ import { structureExecution } from "./execution/ConstructionExecution";
 +import { AUTOPLAY_PARAMS, BotExecution } from "./execution/bot/BotExecution";
  import { DoomsdayClockExecution } from "./execution/DoomsdayClockExecution";
  import { Executor } from "./execution/ExecutionManager";
- import { RecomputeRailClusterExecution } from "./execution/RecomputeRailClusterExecution";
-@@ -96,9 +98,34 @@ export async function createGameRunner(
+ import { PlayerExecution } from "./execution/PlayerExecution";
+@@ -116,10 +118,37 @@ export async function createGameRunner(
      callBack,
+     editor ? map.manifest : null,
    );
-   gr.init();
-+  game.addExecution(...autoplayExecutions(gameStart, humans));
+-  if (!editor) gr.init();
++  if (!editor) {
++    gr.init();
++    game.addExecution(...autoplayExecutions(gameStart, humans));
++  }
    return gr;
  }
  
@@ -63,14 +67,14 @@ index 12ed15a8d..baa5b4378 100644
 +  );
 +}
 +
- /** The game's maps, from its map's files (which the game takes over). */
- function loadGameMap(
-   config: Pick<GameStartInfo["config"], "gameMap" | "gameMapSize">,
+ /**
+  * The game's maps, from its map's files (which the game takes over). A stock
+  * map must get its own files; a Custom map's files came with the game start,
 diff --git a/resources/lang/en.json b/resources/lang/en.json
-index f26117898..bbad16343 100644
+index 725401365..9c2bd5bb9 100644
 --- a/resources/lang/en.json
 +++ b/resources/lang/en.json
-@@ -1407,6 +1407,7 @@
+@@ -1543,6 +1543,7 @@
      "infinite_gold": "Infinite gold",
      "infinite_troops": "Infinite troops",
      "instant_build": "Instant build",
@@ -79,26 +83,26 @@ index f26117898..bbad16343 100644
      "mins_placeholder": "Mins",
      "nations": "Nations: ",
 diff --git a/src/client/SinglePlayerModal.ts b/src/client/SinglePlayerModal.ts
-index 4cb0d3d72..092bbba6d 100644
+index 3f24c88b9..c0da8bf9c 100644
 --- a/src/client/SinglePlayerModal.ts
 +++ b/src/client/SinglePlayerModal.ts
-@@ -138,6 +138,7 @@ const DEFAULT_OPTIONS = {
+@@ -158,6 +158,7 @@ const DEFAULT_OPTIONS = {
    maxTimer: false,
    maxTimerValue: undefined as number | undefined,
    instantBuild: false,
 +  botAutoplay: false,
    randomSpawn: false,
+   crowdControl: false,
    useRandomMap: false,
-   gameMode: GameMode.FFA,
-@@ -215,6 +216,7 @@ export class SinglePlayerModal extends BaseModal {
+@@ -236,6 +237,7 @@ export class SinglePlayerModal extends BaseModal {
    @state() private maxTimerValue: number | undefined =
      DEFAULT_OPTIONS.maxTimerValue;
    @state() private instantBuild: boolean = DEFAULT_OPTIONS.instantBuild;
 +  @state() private botAutoplay: boolean = DEFAULT_OPTIONS.botAutoplay;
    @state() private randomSpawn: boolean = DEFAULT_OPTIONS.randomSpawn;
-   @state() private useRandomMap: boolean = DEFAULT_OPTIONS.useRandomMap;
-   @state() private gameMode: GameMode = DEFAULT_OPTIONS.gameMode;
-@@ -591,6 +593,10 @@ export class SinglePlayerModal extends BaseModal {
+   @state() private crowdControl: boolean = DEFAULT_OPTIONS.crowdControl;
+   @state() private crowdControlConnected = crowdControl().isConnected();
+@@ -662,6 +664,10 @@ export class SinglePlayerModal extends BaseModal {
                    disabledKey: "common.disabled",
                  },
                  toggles: [
@@ -109,23 +113,23 @@ index 4cb0d3d72..092bbba6d 100644
                    {
                      labelKey: "game_settings.instant_build",
                      checked: this.instantBuild,
-@@ -682,6 +688,7 @@ export class SinglePlayerModal extends BaseModal {
+@@ -766,6 +772,7 @@ export class SinglePlayerModal extends BaseModal {
        this.compactMap !== DEFAULT_OPTIONS.compactMap ||
        this.maxTimer !== DEFAULT_OPTIONS.maxTimer ||
        this.instantBuild !== DEFAULT_OPTIONS.instantBuild ||
 +      this.botAutoplay !== DEFAULT_OPTIONS.botAutoplay ||
        this.randomSpawn !== DEFAULT_OPTIONS.randomSpawn ||
+       this.crowdControl !== DEFAULT_OPTIONS.crowdControl ||
        this.gameMode !== DEFAULT_OPTIONS.gameMode ||
-       this.goldMultiplier !== DEFAULT_OPTIONS.goldMultiplier ||
-@@ -810,6 +817,7 @@ export class SinglePlayerModal extends BaseModal {
+@@ -904,6 +911,7 @@ export class SinglePlayerModal extends BaseModal {
      this.maxTimer = DEFAULT_OPTIONS.maxTimer;
      this.maxTimerValue = DEFAULT_OPTIONS.maxTimerValue;
      this.instantBuild = DEFAULT_OPTIONS.instantBuild;
 +    this.botAutoplay = DEFAULT_OPTIONS.botAutoplay;
      this.randomSpawn = DEFAULT_OPTIONS.randomSpawn;
+     this.crowdControl = DEFAULT_OPTIONS.crowdControl;
      this.teamCount = DEFAULT_OPTIONS.teamCount;
-     this.disabledUnits = [...DEFAULT_OPTIONS.disabledUnits];
-@@ -1017,6 +1025,9 @@ export class SinglePlayerModal extends BaseModal {
+@@ -1196,6 +1204,9 @@ export class SinglePlayerModal extends BaseModal {
      const { labelKey, checked } = customEvent.detail;
  
      switch (labelKey) {
@@ -135,11 +139,11 @@ index 4cb0d3d72..092bbba6d 100644
        case "game_settings.instant_build":
          this.instantBuild = checked;
          break;
-@@ -1346,6 +1357,7 @@ export class SinglePlayerModal extends BaseModal {
+@@ -1553,6 +1564,7 @@ export class SinglePlayerModal extends BaseModal {
              donateTroops: this.gameMode === GameMode.Team,
              infiniteTroops: this.infiniteTroops,
              instantBuild: this.instantBuild,
 +            ...(this.botAutoplay ? { botAutoplay: true } : {}),
              randomSpawn: this.randomSpawn,
-             disabledUnits: this.disabledUnits.filter((unit): unit is UnitType =>
-               Object.values(UnitType).includes(unit),
+             // The toggle only shows while connected, so a connection that
+             // drops at launch doesn't silently undo the streamer's choice.

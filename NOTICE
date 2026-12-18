@@ -21,8 +21,8 @@ steps download it from its official public source.
 
 openfront-bot.user.js (and any userscript built with userscript-source/build.mjs)
 contains a compiled copy of the OpenFront game engine (AGPL-3.0). Its
-corresponding source is the OpenFrontIO repository at tag v0.34.24
-(https://github.com/openfrontio/OpenFrontIO) plus bot/v34/BotExecution.ts and
+corresponding source is the OpenFrontIO repository at tag v0.38.2
+(https://github.com/openfrontio/OpenFrontIO) plus bot/BotExecution.ts and
 userscript-source/ in this repository. If you share a built userscript, AGPL-3.0
 requires you to also offer its complete corresponding source.
 

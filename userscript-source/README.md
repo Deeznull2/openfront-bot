@@ -69,16 +69,16 @@ new site version when you can.
 
 ## Building for the live site
 
-The live site runs v0.36.9, which uses the package layout (`packages/engine/…`).
+The live site runs v0.38.2, which uses the package layout (`packages/engine/…`).
 Build from a checkout of that tag with the bot copied in (run from the
 repository root; `bash setup.sh` makes the same checkout in `tools/game`):
 
 ```bash
-git clone --branch v0.36.9 https://github.com/openfrontio/OpenFrontIO.git tools/OpenFrontIO-v0.36.9
-mkdir -p tools/OpenFrontIO-v0.36.9/packages/engine/src/execution/bot
-cp bot/BotExecution.ts tools/OpenFrontIO-v0.36.9/packages/engine/src/execution/bot/
-cd tools/OpenFrontIO-v0.36.9 && npm ci --ignore-scripts --engine-strict=false && cd ../..
-node userscript-source/build.mjs --repo tools/OpenFrontIO-v0.36.9 --live
+git clone --branch v0.38.2 https://github.com/openfrontio/OpenFrontIO.git tools/OpenFrontIO-v0.38.2
+mkdir -p tools/OpenFrontIO-v0.38.2/packages/engine/src/execution/bot
+cp bot/BotExecution.ts tools/OpenFrontIO-v0.38.2/packages/engine/src/execution/bot/
+cd tools/OpenFrontIO-v0.38.2 && npm ci --ignore-scripts --engine-strict=false && cd ../..
+node userscript-source/build.mjs --repo tools/OpenFrontIO-v0.38.2 --live
 ```
 
 For a site still on v0.34.24 (older single-package layout, `src/core/…`), use
