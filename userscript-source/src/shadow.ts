@@ -334,7 +334,6 @@ export function createShadow(post: Post, onPage = false) {
     snipeSmall: 0.01, // port snipes land on the port tile with 1% of our troops
     trigMax: 0.7, // attack once troops reach 70% of max (was up to ~90%; regen is slow near the cap)
     sendKeep: 0.7, // Hard/Impossible send cap keeps 0.7x (not 0.9x) the strongest non-ally home; allies letting the alliance run out count
-    foodAll: 1, // a player under 0.4x our strength is no ally, bordering or overseas
     humansOnly: 1, // never ally AI Nations
     farAlly: 1, // a player we don't border is no ally unless its combined far threat (silo, bomb gold, nuked/embargoed us, captured our ships, boats at us, strength) scores >= 1
     mirvRich: 0, // off since 0.5.3 (owner: the 1.5x-the-cost spend was a bad rule); mirvDuel replaces it
@@ -352,6 +351,7 @@ export function createShadow(post: Post, onPage = false) {
     natWin: 0, // off: on Impossible it would change the sim-tested ask logic
     doomAware: 1,
     emojiMode: 1, // positive, rare; 🤝 / ☢️ with alliance asks (sent only if the emoji box is ticked)
+    sailMax: 600, // no boat whose water path (launch -> landing) is over 600 tiles (60 s at 10 ticks/s): snipeRange is straight-line, so boats sailed far around coasts (0.7.3.1 A/B on v0.35.6: 64 vs 43 wins over 200 seeds; v0.38.2 16-seed check: +0.146 phaseFit, CI -0.147..0.442)
   } as any;
   let params: BotParams = { ...AUTOPLAY_PARAMS, ...PLAY_TWEAKS };
   let paramsKey = "{}"; // JSON of the last enable's params (page profile)

@@ -15,6 +15,8 @@ import {
 import { Game, Player } from "@openfront/engine/game/Game";
 import { describe, expect, test, vi } from "vitest";
 import { TransportShipExecution } from "@openfront/engine/execution/TransportShipExecution";
+import { WaterPathFinder } from "@openfront/engine/pathfinding/PathFinder";
+import { targetTransportTile } from "@openfront/engine/game/TransportShipUtils";
 import { setup } from "./util/Setup";
 import { UseRealAttackLogic } from "./util/TestConfig";
 
@@ -1538,5 +1540,54 @@ describe("BotExecution boatStrike", () => {
     const off = await strikeSetup((a) => 0.2 * a, false, { boatStrike: 0 });
     for (let i = 0; i < 40; i++) off.b.tickBody(off.game.ticks() + i);
     expect(off.mp.units(UnitType.TransportShip).length).toBe(0);
+  });
+});
+
+
+// sailMax (owner 2026-10-27: "sends very long boat attacks (1+ minute of
+// sailing)"): the snipe range is a straight-line check, so a boat can sail
+// far around coasts. The cap is the engine's own water path (launch ->
+// landing, 1 tile a tick).
+describe("BotExecution sailMax", () => {
+  // ocean_and_land: land x 0..7, water x 8..15, a 2x3 island at (14..15, 6..8).
+  const sailSetup = async (sailMax: number) => {
+    const me = new PlayerInfo("me", PlayerType.Human, null, "me");
+    const isle = new PlayerInfo("isle", PlayerType.Bot, null, "isle");
+    const game = await setup("ocean_and_land", {}, [me, isle], undefined, UseRealAttackLogic);
+    const mp = game.player("me");
+    const ip = game.player("isle");
+    conquerRect(game, mp, 0, 0, 8, 16);
+    conquerRect(game, ip, 14, 6, 2, 3);
+    const bot = new BotExecution("sail", new Nation(undefined, me), { ...DEFAULT_PARAMS, sailMax });
+    bot.init(game);
+    const b = bot as any;
+    b.player = mp;
+    mp.setTroops(50_000);
+    return { game, mp, ip, bot, b };
+  };
+
+  const run = async (sailMax: number) => {
+    const { game, mp, bot, b } = await sailSetup(sailMax);
+    const got: any[] = [];
+    const add = vi.spyOn(game as any, "addExecution").mockImplementation((...ex: any[]) => { got.push(...ex); });
+    const body = vi.spyOn(b, "tickBody").mockImplementation(() => { game.addExecution(new TransportShipExecution(mp, game.ref(14, 7), 1000)); });
+    bot.tick(game.ticks());
+    body.mockRestore();
+    add.mockRestore();
+    return { sent: got.filter((e) => e instanceof TransportShipExecution).length, cut: b.sailCutN };
+  };
+
+  test("off: the boat is kept", async () => {
+    expect(await run(0)).toEqual({ sent: 1, cut: 0 });
+  });
+
+  test("on: the cut is the water path length, not the straight line", async () => {
+    const { game, mp } = await sailSetup(0);
+    const dst = targetTransportTile(game, mp, game.ref(14, 7))!;
+    const src = mp.canBuild(UnitType.TransportShip, dst) as number;
+    const len = new WaterPathFinder(game, 0).findPath(src, dst)!.length;
+    expect(len).toBeGreaterThan(0);
+    expect(await run(len)).toEqual({ sent: 1, cut: 0 });
+    expect(await run(len - 1)).toEqual({ sent: 0, cut: 1 });
   });
 });

@@ -29,7 +29,7 @@ This repository does not include the game's source code. The game can be downloa
 - **Panel:** **–/+** folds the panel; **Options** hides the checkboxes.
 - **Multi-tab bypass (anti-vigilant mode):** the game's multi-tab detector (the pop-up that freezes you for 10s when it sees another tab) is neutralized in every mode, public included — so you can run the bot in several tabs at once. The detector is purely client-side, and the IP/device/"reported" it shows are fake values generated locally, never sent anywhere.
 
-The script is made for game version v0.38.2 (since script 0.6.3.8; 0.6.3.7 was made for v0.36.9, 0.6.3.x before that for v0.36.2, 0.6.1 for v0.35.2; older 0.5.x scripts were made for v0.34.24 and don't work on v0.35+). On newer versions it keeps playing by following the live game, until a version changes too much; then it must be rebuilt (see `userscript-source/README.md`). Installed copies update themselves when a rebuilt script is pushed here.
+The script is made for game version v0.38.2 (since script 0.6.3.8; 0.6.3.9 adds the sailMax boat-range cap, 0.6.3.7 was made for v0.36.9, 0.6.3.x before that for v0.36.2, 0.6.1 for v0.35.2; older 0.5.x scripts were made for v0.34.24 and don't work on v0.35+). On newer versions it keeps playing by following the live game, until a version changes too much; then it must be rebuilt (see `userscript-source/README.md`). Installed copies update themselves when a rebuilt script is pushed here.
 
 ## 2. Training
 ### Setup

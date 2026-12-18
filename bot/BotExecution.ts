@@ -14,6 +14,7 @@ import { simpleHash } from "@openfront/engine-lib/Util";
 import { NationExecution } from "../NationExecution";
 import { AttackExecution } from "../AttackExecution";
 import { TransportShipExecution } from "../TransportShipExecution";
+import { WaterPathFinder } from "../../pathfinding/PathFinder";
 import { canBuildTransportShip, targetTransportTile } from "../../game/TransportShipUtils";
 import { randTerritoryTileArray } from "../nation/NationUtils";
 import { mirvLeakShare } from "../nation/NationMIRVBehavior";
@@ -230,6 +231,7 @@ export interface BotParams {
   teamHot: number; // tile ref to ring when the anchor has not spawned (learned hot spawn spot), 0 = chooseSpawn()
   teamIds: string; // comma-joined player ids treated as kin (never attacked, allied at 1 s)
   focus: number; // 1 = attack teamAnchor whenever we border him, on the rate cadence, ignoring every other target
+  sailMax: number; // >0 = no boat whose water path (launch -> landing) is longer than this many tiles (1 tile a tick, 10 ticks/s: 600 = 60 s of sailing); 0 = off
 }
 
 export const DEFAULT_PARAMS: BotParams = {
@@ -429,6 +431,7 @@ export const DEFAULT_PARAMS: BotParams = {
   teamHot: 0,
   teamIds: "",
   focus: 0,
+  sailMax: 0,
 };
 
 /** Frozen best set (base5, 2026-10-13: tuned core + every adopted arm), used by solo autoplay and the userscript. */
@@ -572,7 +575,8 @@ export class BotExecution extends NationExecution {
   tick(ticks: number) {
     const me: Player | null = (this as any).player ?? null;
     this.holding = me !== null && this.holdOn(me);
-    if (((this.params.homeKeep <= 0 && this.params.minKeep <= 0) && !this.holding && this.params.cityCap <= 0) || me === null) {
+    const wrap = me !== null && (this.params.homeKeep > 0 || this.params.minKeep > 0 || this.holding || this.params.cityCap > 0 || this.params.sailMax > 0);
+    if (!wrap) {
       this.homePending = 0;
       return this.tickBody(ticks);
     }
@@ -581,7 +585,7 @@ export class BotExecution extends NationExecution {
     this.homePending = 0;
     this.nukeHold = this.nukeLoss(me);
     g.addExecution = (...exs: any[]) =>
-      orig.apply(g, exs.filter((e) => !this.held(me, e) && !this.cityCapped(me, e) && this.keepHome(me, e)));
+      orig.apply(g, exs.filter((e) => !this.held(me, e) && !this.cityCapped(me, e) && !this.sailCut(me, e) && this.keepHome(me, e)));
     try {
       this.tickBody(ticks);
     } finally {
@@ -662,6 +666,32 @@ export class BotExecution extends NationExecution {
   public homeTrimmed = 0;
   public killCapped = 0;
   public allyGuarded = 0;
+  // sailMax (owner 2026-10-27: "sends very long boat attacks (1+ minute of
+  // sailing)"): the snipe range is a straight-line check, so a boat can sail
+  // far around coasts. The engine's own path is the water path
+  // (TransportShipExecution: WaterPathFinder.findPath(src, dst), 1 tile a
+  // tick), so the same query gives the real sailing length: a boat whose path
+  // is longer than sailMax tiles is dropped before it is added.
+  public sailCutN = 0;
+  private sailPF: WaterPathFinder | null = null;
+  private sailCut(me: Player, e: unknown): boolean {
+    if (this.params.sailMax <= 0) return false;
+    if (!(e instanceof TransportShipExecution)) return false;
+    const x = e as any;
+    if (x.attacker !== me) return false;
+    const g = this.botGame;
+    const dst = targetTransportTile(g, me, x.ref);
+    if (dst === null) return false;
+    const src = me.canBuild(UnitType.TransportShip, dst);
+    if (src === false) return false;
+    const pf = (this.sailPF ??= new WaterPathFinder(g, 0));
+    const path = pf.findPath(src, dst);
+    if (path !== null && path.length > this.params.sailMax) {
+      this.sailCutN++;
+      return true;
+    }
+    return false;
+  }
   // Enemy nukes on their way to our land, for keepHome: `keep` is the share of
   // our troops an atom/hydrogen bomb leaves (it removes 5·troops/tiles per tile
   // it takes, from home and from our attacks alike, so sending doesn't save
@@ -4043,9 +4073,8 @@ export class BotExecution extends NationExecution {
     const VAL: Partial<Record<UnitType, number>> = {
       [UnitType.Port]: 1, [UnitType.City]: 1, // cities only when on the coast (rare)
     };
-    // units() takes at most 3 types as separate args: the tuned sets saw only
-    // the first 3 (kept as is; passing the array would value all of them).
-    const types = (Object.keys(VAL) as UnitType[]).slice(0, 3);
+    // units() takes an array or up to 3 types (PlayerImpl.units); VAL has two.
+    const types = Object.keys(VAL) as UnitType[];
     const r2 = this.params.snipeRange * this.params.snipeRange;
     const border = [...me.borderTiles()];
     if (border.length === 0) return;
